@@ -1,9 +1,9 @@
-const CACHE_NAME = 'weiliao-web-v1';
+const CACHE_NAME = 'weiliao-web-v2';
 const STATIC_ASSETS = [
   './',
   './index.html',
-  './style.css',
-  './app.js',
+  './style.css?v=2',
+  './app.js?v=2',
   './manifest.json',
   './icon-192.png'
 ];

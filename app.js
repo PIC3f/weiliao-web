@@ -977,13 +977,11 @@
   }
 
   // ---------- Media Processing ----------
-  function compressImage(file) {
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        let { width, height } = img;
+  function drawToJpegBlob(source, rawW, rawH) {
+    return new Promise((resolve) => {
+      try {
+        let width = rawW || 1;
+        let height = rawH || 1;
         const maxSide = Math.max(width, height);
         if (maxSide > MAX_IMAGE_DIM) {
           const ratio = MAX_IMAGE_DIM / maxSide;
@@ -994,19 +992,62 @@
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
+        ctx.drawImage(source, 0, 0, width, height);
         canvas.toBlob(
-          (blob) => (blob ? resolve(blob) : reject(new Error('图片压缩失败'))),
+          (blob) => resolve(blob || null),
           'image/jpeg',
           0.82
         );
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error('无法读取所选图片'));
-      };
-      img.src = url;
+      } catch {
+        resolve(null);
+      }
     });
+  }
+
+  function decodeViaDataUrl(sourceBlob) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = async () => {
+          const blob = await drawToJpegBlob(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+          resolve(blob);
+        };
+        img.onerror = () => resolve(null);
+        img.src = reader.result;
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(sourceBlob);
+    });
+  }
+
+  async function compressImage(sourceBlob) {
+    // 1. Try createImageBitmap first (handles orientation & avoids revoked object URLs)
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const bitmap = await createImageBitmap(sourceBlob);
+        const blob = await drawToJpegBlob(bitmap, bitmap.width, bitmap.height);
+        if (bitmap.close) bitmap.close();
+        if (blob) return blob;
+      } catch {
+        // fallback below
+      }
+    }
+    // 2. Fallback: FileReader data URL -> Image -> Canvas
+    const viaDataUrl = await decodeViaDataUrl(sourceBlob);
+    if (viaDataUrl) return viaDataUrl;
+    // 3. Final fallback: return null so caller uploads raw blob directly
+    return null;
+  }
+
+  function guessImageExt(mime) {
+    const m = String(mime || '').toLowerCase();
+    if (m.includes('png')) return 'png';
+    if (m.includes('webp')) return 'webp';
+    if (m.includes('gif')) return 'gif';
+    if (m.includes('heic')) return 'heic';
+    if (m.includes('heif')) return 'heif';
+    return 'jpg';
   }
 
   function extractVideoMeta(file) {
@@ -1061,8 +1102,29 @@
     state.drawerOpen = false;
     setUploading(true, '正在发送图片...');
     try {
-      const blob = await compressImage(file);
-      const url = await uploadFile(`img_${makeUuid()}.jpg`, blob, 'image/jpeg');
+      const rawMime = file.type || 'image/jpeg';
+      let stableBlob = file;
+      try {
+        const buf = await file.arrayBuffer();
+        stableBlob = new Blob([buf], { type: rawMime });
+      } catch {
+        // keep original file reference if arrayBuffer fails
+      }
+
+      const compressed = await compressImage(stableBlob);
+      let uploadBlob = compressed;
+      let uploadMime = 'image/jpeg';
+      let ext = 'jpg';
+      if (!uploadBlob) {
+        if (stableBlob.size > 20 * 1024 * 1024) {
+          throw new Error('图片超过 20MB 限制，请压缩后再发');
+        }
+        uploadBlob = stableBlob;
+        uploadMime = rawMime;
+        ext = guessImageExt(rawMime);
+      }
+
+      const url = await uploadFile(`img_${makeUuid()}.${ext}`, uploadBlob, uploadMime);
       const created = await sendMessage({
         sender_id: state.session.user_id,
         receiver_id: state.activePeer.id,
@@ -1508,10 +1570,22 @@
     $('btn-pick-video').onclick = () => $('file-video').click();
     $('btn-take-video').onclick = () => $('file-record-video').click();
 
-    $('file-image').onchange = (e) => { handleSendImage(e.target.files[0]); e.target.value = ''; };
-    $('file-photo').onchange = (e) => { handleSendImage(e.target.files[0]); e.target.value = ''; };
-    $('file-video').onchange = (e) => { handleSendVideo(e.target.files[0]); e.target.value = ''; };
-    $('file-record-video').onchange = (e) => { handleSendVideo(e.target.files[0]); e.target.value = ''; };
+    $('file-image').onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      try { if (file) await handleSendImage(file); } finally { e.target.value = ''; }
+    };
+    $('file-photo').onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      try { if (file) await handleSendImage(file); } finally { e.target.value = ''; }
+    };
+    $('file-video').onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      try { if (file) await handleSendVideo(file); } finally { e.target.value = ''; }
+    };
+    $('file-record-video').onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      try { if (file) await handleSendVideo(file); } finally { e.target.value = ''; }
+    };
 
     $('btn-preview-close').onclick = closePreview;
   }
