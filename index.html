@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="微聊">
+  <meta name="theme-color" content="#EDEDED">
+  <meta name="author" content="f">
+  <title>微聊</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Toast -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- iOS Add to Home Screen Tip -->
+    <div id="ios-tip" class="ios-tip hidden">
+      <span>iPhone 提示：点底部共享按钮 →「添加到主屏幕」，可像原生 App 一样全屏使用</span>
+      <button id="ios-tip-close" class="ios-tip-close" type="button" aria-label="关闭">×</button>
+    </div>
+
+    <!-- Auth View -->
+    <section id="view-auth" class="view view-auth">
+      <div class="topbar topbar-flat">
+        <span></span>
+        <button id="btn-auth-config" class="text-btn muted" type="button">服务器配置</button>
+      </div>
+      <div class="auth-body">
+        <div class="brand-logo">
+          <img src="icon-192.png" alt="微聊">
+        </div>
+        <h1 class="brand-title">微聊</h1>
+        <p id="auth-subtitle" class="brand-sub">登录你的微聊账号（与安卓版互通）</p>
+
+        <div class="card auth-card">
+          <div id="register-fields" class="hidden">
+            <label class="field">
+              <span>昵称</span>
+              <input id="input-nickname" type="text" placeholder="输入显示昵称" autocomplete="nickname">
+            </label>
+            <label class="field">
+              <span>微信号（选填）</span>
+              <input id="input-wechat-id" type="text" placeholder="字母 / 数字 / 下划线" autocapitalize="none" autocomplete="username">
+            </label>
+          </div>
+          <label class="field">
+            <span>邮箱</span>
+            <input id="input-email" type="email" placeholder="name@example.com" autocapitalize="none" autocomplete="email">
+          </label>
+          <label class="field">
+            <span>密码（至少 6 位）</span>
+            <input id="input-password" type="password" placeholder="输入密码" autocomplete="current-password">
+          </label>
+          <button id="btn-auth-submit" class="btn-primary full-width" type="button">登录</button>
+          <button id="btn-auth-toggle" class="text-btn primary center-btn" type="button">没有账号？注册新账号</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Tabs View -->
+    <section id="view-main" class="view hidden">
+      <header class="topbar">
+        <span id="main-title" class="topbar-title">微聊</span>
+        <div id="main-actions" class="topbar-actions">
+          <button id="btn-refresh" class="icon-btn" type="button" aria-label="刷新">↻</button>
+          <button id="btn-open-add-friend" class="icon-btn" type="button" aria-label="添加好友">＋</button>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <!-- Tab 0: Chats -->
+        <div id="tab-chats" class="tab-panel">
+          <div id="conversation-list" class="list-group"></div>
+          <div id="conversation-empty" class="empty-state hidden">
+            <p>还没有聊天好友</p>
+            <button id="btn-empty-add" class="btn-primary" type="button">添加好友开始聊天</button>
+          </div>
+        </div>
+
+        <!-- Tab 1: Contacts -->
+        <div id="tab-contacts" class="tab-panel hidden">
+          <div id="row-new-friends" class="contact-entry">
+            <div class="entry-icon orange">+</div>
+            <span class="entry-label">新的朋友 / 添加好友</span>
+            <span id="contacts-pending-badge" class="badge hidden">0</span>
+          </div>
+          <div class="section-spacer"></div>
+          <div id="friend-list" class="list-group"></div>
+          <div id="friend-empty" class="empty-state hidden">
+            <p>通讯录暂无好友，点上方添加</p>
+          </div>
+        </div>
+
+        <!-- Tab 2: Me -->
+        <div id="tab-me" class="tab-panel hidden">
+          <div class="profile-card">
+            <div id="me-avatar" class="avatar lg">微</div>
+            <div class="profile-info">
+              <div id="me-nickname" class="profile-name">加载中...</div>
+              <div class="profile-wx-row">
+                <span id="me-wechat-id" class="profile-wx">微信号: </span>
+                <button id="btn-copy-wx" class="copy-btn" type="button">复制</button>
+              </div>
+              <div id="me-email" class="profile-email"></div>
+            </div>
+          </div>
+
+          <div class="section-spacer"></div>
+
+          <div id="row-server-config" class="settings-row">
+            <div class="settings-meta">
+              <div class="settings-title">服务器配置</div>
+              <div id="me-server-status" class="settings-sub ok">已连接 Supabase</div>
+            </div>
+            <span class="muted">查看/修改 ›</span>
+          </div>
+
+          <div class="section-spacer-lg"></div>
+
+          <button id="btn-logout" class="logout-row" type="button">退出登录</button>
+        </div>
+      </main>
+
+      <nav class="bottom-nav">
+        <button class="nav-item active" data-tab="0" type="button">
+          <span class="nav-icon-wrap">
+            <svg viewBox="0 0 24 24" class="nav-svg"><path d="M12 3C6.5 3 2 6.8 2 11.5c0 2.4 1.2 4.6 3.1 6.1L4 21l3.8-1.9c1.3.4 2.7.6 4.2.6 5.5 0 10-3.8 10-8.2S17.5 3 12 3z"/></svg>
+            <span id="nav-unread-badge" class="badge nav-badge hidden">0</span>
+          </span>
+          <span class="nav-label">微信</span>
+        </button>
+        <button class="nav-item" data-tab="1" type="button">
+          <span class="nav-icon-wrap">
+            <svg viewBox="0 0 24 24" class="nav-svg"><path d="M16 11c1.7 0 3-1.3 3-3s-1.3-3-3-3-3 1.3-3 3 1.3 3 3 3zm-8 0c1.7 0 3-1.3 3-3S9.7 5 8 5 5 6.3 5 8s1.3 3 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 2 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></svg>
+            <span id="nav-pending-badge" class="badge nav-badge hidden">0</span>
+          </span>
+          <span class="nav-label">通讯录</span>
+        </button>
+        <button class="nav-item" data-tab="2" type="button">
+          <span class="nav-icon-wrap">
+            <svg viewBox="0 0 24 24" class="nav-svg"><path d="M12 12c2.8 0 5-2.2 5-5s-2.2-5-5-5-5 2.2-5 5 2.2 5 5 5zm0 2c-3.3 0-10 1.7-10 5v3h20v-3c0-3.3-6.7-5-10-5z"/></svg>
+          </span>
+          <span class="nav-label">我</span>
+        </button>
+      </nav>
+    </section>
+
+    <!-- Add Friend View -->
+    <section id="view-add-friend" class="view hidden">
+      <header class="topbar">
+        <button id="btn-add-back" class="icon-btn back-btn" type="button" aria-label="返回">‹</button>
+        <span class="topbar-title">添加朋友 / 新的朋友</span>
+        <span class="topbar-spacer"></span>
+      </header>
+      <div class="add-body">
+        <div class="search-box">
+          <input id="input-search-user" type="search" placeholder="输入微信号或昵称" autocapitalize="none">
+          <button id="btn-search-user" class="btn-primary" type="button">搜索</button>
+        </div>
+
+        <div id="search-results-wrap" class="hidden">
+          <div class="section-label">搜索结果</div>
+          <div id="search-results-list" class="list-group"></div>
+        </div>
+
+        <div id="pending-section-label" class="section-label">新的朋友申请 (0)</div>
+        <div id="pending-list" class="list-group"></div>
+        <div id="pending-empty" class="empty-block">暂时没有新的好友申请</div>
+      </div>
+    </section>
+
+    <!-- Chat View -->
+    <section id="view-chat" class="view hidden">
+      <header class="topbar">
+        <button id="btn-chat-back" class="icon-btn back-btn" type="button" aria-label="返回">‹</button>
+        <span id="chat-peer-name" class="topbar-title">聊天</span>
+        <span class="topbar-spacer"></span>
+      </header>
+
+      <div id="upload-banner" class="upload-banner hidden">
+        <div class="upload-bar"></div>
+        <span id="upload-label">正在上传...</span>
+      </div>
+
+      <div id="chat-messages" class="chat-messages"></div>
+
+      <footer class="chat-input-bar">
+        <div class="input-row">
+          <button id="btn-toggle-voice" class="icon-btn round-icon" type="button" aria-label="切换语音">🎤</button>
+
+          <input id="input-chat-text" class="chat-text-input" type="text" placeholder="发消息..." autocomplete="off">
+          <button id="btn-hold-talk" class="hold-talk-btn hidden" type="button">按住 说话</button>
+
+          <button id="btn-send-text" class="btn-primary send-btn hidden" type="button">发送</button>
+          <button id="btn-toggle-drawer" class="icon-btn round-icon" type="button" aria-label="更多">＋</button>
+        </div>
+
+        <div id="media-drawer" class="media-drawer hidden">
+          <button id="btn-pick-image" class="drawer-item" type="button">
+            <span class="drawer-icon">🖼️</span>
+            <span>相册</span>
+          </button>
+          <button id="btn-take-photo" class="drawer-item" type="button">
+            <span class="drawer-icon">📷</span>
+            <span>拍照</span>
+          </button>
+          <button id="btn-pick-video" class="drawer-item" type="button">
+            <span class="drawer-icon">🎞️</span>
+            <span>视频</span>
+          </button>
+          <button id="btn-take-video" class="drawer-item" type="button">
+            <span class="drawer-icon">🎥</span>
+            <span>拍视频</span>
+          </button>
+        </div>
+      </footer>
+
+      <!-- Recording HUD -->
+      <div id="record-hud" class="record-hud hidden">
+        <div id="record-hud-icon" class="record-hud-icon">🎙️</div>
+        <div id="record-hud-text" class="record-hud-text">正在录音 0"</div>
+      </div>
+
+      <!-- Hidden file inputs -->
+      <input id="file-image" type="file" accept="image/*" class="hidden">
+      <input id="file-photo" type="file" accept="image/*" capture="environment" class="hidden">
+      <input id="file-video" type="file" accept="video/*" class="hidden">
+      <input id="file-record-video" type="file" accept="video/*" capture="environment" class="hidden">
+    </section>
+
+    <!-- Server Config Modal -->
+    <div id="modal-config" class="modal hidden">
+      <div class="modal-card">
+        <h3>Supabase 服务器配置</h3>
+        <p class="modal-hint">已预填默认云端后端，通常无需修改。</p>
+        <label class="field">
+          <span>Project URL</span>
+          <input id="cfg-url" type="url" placeholder="https://xxxx.supabase.co">
+        </label>
+        <label class="field">
+          <span>Publishable / Anon Key</span>
+          <textarea id="cfg-key" rows="3"></textarea>
+        </label>
+        <div class="modal-actions">
+          <button id="btn-cfg-cancel" class="text-btn muted" type="button">取消</button>
+          <button id="btn-cfg-save" class="btn-primary" type="button">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fullscreen Media Preview Modal -->
+    <div id="modal-preview" class="preview-modal hidden">
+      <button id="btn-preview-close" class="preview-close" type="button" aria-label="关闭">×</button>
+      <img id="preview-image" class="preview-content hidden" alt="图片预览">
+      <video id="preview-video" class="preview-content hidden" controls playsinline webkit-playsinline></video>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
